@@ -56,3 +56,8 @@ export function update(mutator) {
   scheduleSave();
   emit();
 }
+
+export function flushSave() {
+  clearTimeout(saveTimer);
+  save(state);
+}
