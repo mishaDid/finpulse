@@ -1,44 +1,43 @@
-import { findCategory } from './data.js';
-import { fmtMoney, timeStr } from './utils.js';
+import { state, update } from './state.js';
+import { RATE_URL, RATE_TTL } from './config.js';
 
-export function txRow(tx, { withDelete = false, onDelete = null } = {}) {
-  const meta = findCategory(tx.cat, tx.type);
-  const isIncome = tx.type === 'income';
-  const row = document.createElement('div');
-  row.className = 'tx-row';
-  row.innerHTML = `
-    <div class="tx-row__icon">${meta.emoji}</div>
-    <div class="tx-row__body">
-      <div class="tx-row__title">${escapeHtml(tx.note || meta.label)}</div>
-      <div class="tx-row__sub">${meta.label} · ${timeStr(tx.ts)}</div>
-    </div>
-    <div class="tx-row__amount ${isIncome ? 'income' : 'expense'}">
-      ${isIncome ? '+' : '−'}${fmtMoney(tx.amount)}
-    </div>
-  `;
-  if (withDelete) {
-    const del = document.createElement('button');
-    del.className = 'tx-del';
-    del.textContent = '✕';
-    del.setAttribute('aria-label', 'Удалить');
-    del.addEventListener('click', e => {
-      e.stopPropagation();
-      onDelete?.(tx);
-    });
-    row.appendChild(del);
-  }
-  return row;
+let inFlight = null;
+
+export function currentRate() {
+  return state.settings.rate || 41.5;
 }
 
-export function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, s => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[s]));
+export function toUsd(uah) {
+  return (Number(uah) || 0) / currentRate();
 }
 
-export function emptyState(icon, text) {
-  const div = document.createElement('div');
-  div.className = 'empty';
-  div.innerHTML = `<div class="empty__icon">${icon}</div><div class="empty__text">${text}</div>`;
-  return div;
+export async function ensureRate(force = false) {
+  const fresh = state.settings.rateAt &&
+    Date.now() - state.settings.rateAt < RATE_TTL;
+
+  if (!force && fresh) return currentRate();
+  if (inFlight) return inFlight;
+
+  inFlight = (async () => {
+    try {
+      const res = await fetch(RATE_URL, { cache: 'no-store' });
+      if (!res.ok) throw new Error('bad response');
+      const data = await res.json();
+      const rate = Number(data?.rates?.UAH);
+      if (rate > 0) {
+        update(s => {
+          s.settings.rate = rate;
+          s.settings.rateAt = Date.now();
+        });
+        return rate;
+      }
+    } catch (e) {
+      /* офлайн — используем сохранённый курс */
+    } finally {
+      inFlight = null;
+    }
+    return currentRate();
+  })();
+
+  return inFlight;
 }
