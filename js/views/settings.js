@@ -1,9 +1,8 @@
 import { state } from '../state.js';
 import { setSetting } from '../actions.js';
 import { CARD_STYLES } from '../data.js';
-import { fmtMoney } from '../utils.js';
 import { ensureRate, currentRate } from '../currency.js';
-import { APP_VERSION, STORAGE_KEY } from '../config.js';
+import { STORAGE_KEY } from '../config.js';
 import { applyUpdate, checkForUpdate } from '../update.js';
 import { toast, confirmModal } from '../ui.js';
 
@@ -66,10 +65,10 @@ export function mount(root) {
       <div class="panel__head"><h3>Версия программы</h3></div>
       <div class="setting-row">
         <div>
-          <div class="setting-row__label">ФинПульс</div>
-          <div class="setting-row__hint">Текущая версия</div>
+          <div class="setting-row__label">Установленная версия</div>
+          <div class="setting-row__hint">То, что сейчас работает у вас</div>
         </div>
-        <span class="version-tag" id="ver-current">v${APP_VERSION}</span>
+        <span class="version-tag" id="ver-current">—</span>
       </div>
       <button class="btn btn--primary btn--block" id="btn-update" style="margin-top:6px">
         Обновить
@@ -91,6 +90,7 @@ export function mount(root) {
   els.rateValue = root.querySelector('#rate-value');
   els.rateInfo = root.querySelector('#rate-info');
   els.notes = root.querySelector('#update-notes');
+  els.verCurrent = root.querySelector('#ver-current');
 
   els.themeSwitch.addEventListener('click', () => {
     setSetting('theme', state.settings.theme === 'dark' ? 'light' : 'dark');
@@ -112,15 +112,17 @@ export function mount(root) {
     render();
   });
 
-  root.querySelector('#btn-update').addEventListener('click', () => {
-    // Если реально есть новая версия — применяем, иначе просто проверяем
-    if (state.meta.update && state.meta.update.version !== APP_VERSION) {
-      applyUpdate();
+  root.querySelector('#btn-update').addEventListener('click', async () => {
+    if (state.meta.update) {
+      // Есть известная новая версия — применяем
+      await applyUpdate();
     } else {
-      checkForUpdate().then(data => {
-        if (!data) toast('У вас последняя версия');
+      // Плашки нет — пробуем проверить ещё раз
+      const data = await checkForUpdate();
+      if (!data) {
+        toast('У вас последняя версия');
         render();
-      });
+      }
     }
   });
 
@@ -155,17 +157,17 @@ export function render() {
       ' в ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   }
 
-  // Показываем плашку ТОЛЬКО если версия действительно новее текущей
-  const upd = state.meta.update;
-  const isReal = upd && upd.version !== APP_VERSION;
+  // Текущая установленная версия — из appliedVersion
+  els.verCurrent.textContent = 'v' + (state.meta.appliedVersion || '1.0.0');
 
-  if (isReal) {
+  const upd = state.meta.update;
+  if (upd && upd.version !== state.meta.appliedVersion) {
     els.notes.textContent =
       `⚡ Доступна новая версия ${upd.version}. Нажмите «Обновить» — ваши данные сохранятся.` +
       (upd.notes ? ` Что нового: ${upd.notes}` : '');
     els.notes.classList.add('is-visible');
   } else {
-    els.notes.classList.remove('is-visible');
     els.notes.textContent = '';
+    els.notes.classList.remove('is-visible');
   }
 }
