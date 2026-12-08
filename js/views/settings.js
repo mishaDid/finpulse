@@ -1,10 +1,12 @@
 import { state } from '../state.js';
 import { setSetting } from '../actions.js';
 import { CARD_STYLES } from '../data.js';
+import { fmtMoney } from '../utils.js';
 import { ensureRate, currentRate } from '../currency.js';
-import { APP_VERSION, STORAGE_KEY } from '../config.js';
+import { APP_VERSION } from '../config.js';
 import { applyUpdate, checkForUpdate } from '../update.js';
 import { toast, confirmModal } from '../ui.js';
+import { STORAGE_KEY } from '../config.js';
 
 let els = {};
 
@@ -17,6 +19,7 @@ export function mount(root) {
 
     <div class="panel">
       <div class="panel__head"><h3>Оформление</h3></div>
+
       <div class="setting-row">
         <div>
           <div class="setting-row__label">Тёмная тема</div>
@@ -24,6 +27,7 @@ export function mount(root) {
         </div>
         <button class="switch" id="sw-theme"></button>
       </div>
+
       <div class="setting-row">
         <div>
           <div class="setting-row__label">Анимации</div>
@@ -31,6 +35,7 @@ export function mount(root) {
         </div>
         <button class="switch" id="sw-anim"></button>
       </div>
+
       <div class="setting-row" style="flex-direction:column;align-items:flex-start;gap:12px">
         <div>
           <div class="setting-row__label">Стиль карты</div>
@@ -87,32 +92,38 @@ export function mount(root) {
   els.rateValue = root.querySelector('#rate-value');
   els.rateInfo = root.querySelector('#rate-info');
   els.notes = root.querySelector('#update-notes');
-  els.verCurrent = root.querySelector('#ver-current');
 
   els.themeSwitch.addEventListener('click', () => {
     setSetting('theme', state.settings.theme === 'dark' ? 'light' : 'dark');
   });
+
   els.animSwitch.addEventListener('click', () => {
     setSetting('animations', !state.settings.animations);
   });
+
   els.styles.addEventListener('click', e => {
     const sw = e.target.closest('[data-style]');
     if (!sw) return;
     setSetting('cardStyle', sw.dataset.style);
   });
+
   root.querySelector('#btn-refresh-rate').addEventListener('click', async () => {
     await ensureRate(true);
     toast('Курс обновлён', 'success');
     render();
   });
-  root.querySelector('#btn-update').addEventListener('click', async () => {
-    if (state.meta.update) {
-      await applyUpdate();
-    } else {
-      const data = await checkForUpdate();
-      if (!data) { toast('У вас последняя версия'); render(); }
+
+  root.querySelector('#btn-update').addEventListener('click', () => {
+    if (!state.meta.update) {
+      checkForUpdate().then(data => {
+        if (!data) toast('У вас последняя версия');
+        render();
+      });
+      return;
     }
+    applyUpdate();
   });
+
   root.querySelector('#btn-reset').addEventListener('click', async () => {
     const ok = await confirmModal(
       'Сбросить все данные?',
@@ -120,7 +131,6 @@ export function mount(root) {
     );
     if (!ok) return;
     localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(STORAGE_KEY + '.backup');
     location.reload();
   });
 }
@@ -130,11 +140,14 @@ export function render() {
 
   els.themeSwitch.classList.toggle('is-on', state.settings.theme === 'dark');
   els.animSwitch.classList.toggle('is-on', state.settings.animations);
+
   els.styles.querySelectorAll('[data-style]').forEach(sw => {
     sw.classList.toggle('is-active', sw.dataset.style === state.settings.cardStyle);
   });
 
-  els.rateValue.textContent = currentRate().toFixed(2) + ' ₴';
+  const rate = currentRate();
+  els.rateValue.textContent = rate.toFixed(2) + ' ₴';
+
   if (state.settings.rateAt) {
     const d = new Date(state.settings.rateAt);
     els.rateInfo.textContent = 'Обновлён ' +
@@ -142,16 +155,12 @@ export function render() {
       ' в ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   }
 
-  els.verCurrent.textContent = 'v' + APP_VERSION;
-
   const upd = state.meta.update;
-  if (upd && upd.version !== APP_VERSION) {
-    els.notes.textContent =
-      `⚡ Доступна новая версия ${upd.version}. Нажмите «Обновить» — ваши данные сохранятся.` +
+  if (upd) {
+    els.notes.textContent = `⚡ Доступна новая версия ${upd.version}. Нажмите «Обновить» — ваши данные сохранятся.` +
       (upd.notes ? ` Что нового: ${upd.notes}` : '');
     els.notes.classList.add('is-visible');
   } else {
-    els.notes.textContent = '';
     els.notes.classList.remove('is-visible');
   }
 }
