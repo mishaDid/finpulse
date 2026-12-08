@@ -30,7 +30,7 @@ export function setBalance(value) {
   update(s => { s.balance = Math.max(0, Number(value) || 0); });
 }
 
-export function addGoal({ title, target, saved, emoji, deadline = null }) {
+export function addGoal({ title, target, saved, emoji }) {
   update(s => {
     s.goals.unshift({
       id: uid(),
@@ -38,7 +38,6 @@ export function addGoal({ title, target, saved, emoji, deadline = null }) {
       target: Math.max(1, Number(target) || 1),
       saved: Math.max(0, Number(saved) || 0),
       emoji: emoji || '🎯',
-      deadline: deadline || null,
       createdAt: Date.now()
     });
   });
@@ -49,6 +48,7 @@ export function deleteGoal(id) {
     const idx = s.goals.findIndex(g => g.id === id);
     if (idx === -1) return;
     const goal = s.goals[idx];
+    // возвращаем накопленное на баланс
     s.balance += goal.saved;
     s.goals.splice(idx, 1);
   });
