@@ -3,10 +3,9 @@ import { setSetting } from '../actions.js';
 import { CARD_STYLES } from '../data.js';
 import { fmtMoney } from '../utils.js';
 import { ensureRate, currentRate } from '../currency.js';
-import { APP_VERSION } from '../config.js';
+import { APP_VERSION, STORAGE_KEY } from '../config.js';
 import { applyUpdate, checkForUpdate } from '../update.js';
 import { toast, confirmModal } from '../ui.js';
-import { STORAGE_KEY } from '../config.js';
 
 let els = {};
 
@@ -114,14 +113,15 @@ export function mount(root) {
   });
 
   root.querySelector('#btn-update').addEventListener('click', () => {
-    if (!state.meta.update) {
+    // Если реально есть новая версия — применяем, иначе просто проверяем
+    if (state.meta.update && state.meta.update.version !== APP_VERSION) {
+      applyUpdate();
+    } else {
       checkForUpdate().then(data => {
         if (!data) toast('У вас последняя версия');
         render();
       });
-      return;
     }
-    applyUpdate();
   });
 
   root.querySelector('#btn-reset').addEventListener('click', async () => {
@@ -155,12 +155,17 @@ export function render() {
       ' в ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   }
 
+  // Показываем плашку ТОЛЬКО если версия действительно новее текущей
   const upd = state.meta.update;
-  if (upd) {
-    els.notes.textContent = `⚡ Доступна новая версия ${upd.version}. Нажмите «Обновить» — ваши данные сохранятся.` +
+  const isReal = upd && upd.version !== APP_VERSION;
+
+  if (isReal) {
+    els.notes.textContent =
+      `⚡ Доступна новая версия ${upd.version}. Нажмите «Обновить» — ваши данные сохранятся.` +
       (upd.notes ? ` Что нового: ${upd.notes}` : '');
     els.notes.classList.add('is-visible');
   } else {
     els.notes.classList.remove('is-visible');
+    els.notes.textContent = '';
   }
 }
