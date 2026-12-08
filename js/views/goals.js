@@ -53,6 +53,7 @@ export function render() {
         <button class="goal-card__del" data-del>✕</button>
       </div>
       <div class="progress"><div class="progress__bar" data-w="${pct}%"></div></div>
+      ${deadlineHTML(goal)}
       <div class="goal-card__foot">
         <span class="goal-card__pct">${pct}%</span>
         ${left > 0
@@ -86,6 +87,45 @@ export function render() {
   });
 }
 
+/* ── Дедлайн: форматирование ── */
+
+function formatDate(ts) {
+  const d = new Date(ts);
+  return d.toLocaleDateString('ru-RU', {
+    day: 'numeric', month: 'short', year: 'numeric'
+  }).replace('.', '');
+}
+
+function daysUntil(ts) {
+  if (!ts) return null;
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  const target = new Date(ts);
+  target.setHours(0, 0, 0, 0);
+  return Math.round((target - now) / 86400000);
+}
+
+function deadlineText(days) {
+  if (days < 0) return `просрочено на ${-days} дн.`;
+  if (days === 0) return 'сегодня дедлайн!';
+  if (days === 1) return 'остался 1 день';
+  if (days < 5) return `осталось ${days} дня`;
+  return `осталось ${days} дн.`;
+}
+
+function deadlineHTML(goal) {
+  if (!goal.deadline) return '';
+  const days = daysUntil(goal.deadline);
+  const overdue = days < 0;
+  return `
+    <div class="goal-card__deadline ${overdue ? 'is-overdue' : ''}">
+      📅 до ${formatDate(goal.deadline)} · ${deadlineText(days)}
+    </div>
+  `;
+}
+
+/* ── Создание цели ── */
+
 function openGoalModal() {
   let emoji = GOAL_EMOJIS[0];
 
@@ -111,6 +151,9 @@ function openGoalModal() {
     <div class="modal__label">Уже накоплено, ₴</div>
     <input class="text-input" id="goal-saved" inputmode="decimal" placeholder="0" autocomplete="off" />
 
+    <div class="modal__label">К какому числу достичь (необязательно)</div>
+    <input class="text-input" id="goal-deadline" type="date" />
+
     <button class="btn btn--primary btn--block" id="goal-save" style="margin-top:20px">Создать цель</button>
   `, {
     onMount(modal, close) {
@@ -128,6 +171,7 @@ function openGoalModal() {
         const title = modal.querySelector('#goal-title').value.trim();
         const target = parseAmount(modal.querySelector('#goal-target').value);
         const saved = parseAmount(modal.querySelector('#goal-saved').value);
+        const deadlineRaw = modal.querySelector('#goal-deadline').value;
 
         if (!title) {
           modal.querySelector('#goal-title').style.borderColor = 'var(--red)';
@@ -138,7 +182,12 @@ function openGoalModal() {
           return;
         }
 
-        addGoal({ title, target, saved, emoji });
+        // YYYY-MM-DD → timestamp конца дня
+        const deadline = deadlineRaw
+          ? new Date(deadlineRaw + 'T23:59:59').getTime()
+          : null;
+
+        addGoal({ title, target, saved, emoji, deadline });
         haptic(12);
         close();
         toast('Цель создана 🎯', 'success');
