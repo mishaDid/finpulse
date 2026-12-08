@@ -1,4 +1,4 @@
-const VERSION = '1.1.0';
+const VERSION = '1.0.0';
 const CACHE = `finpulse-${VERSION}`;
 
 const ASSETS = [
@@ -36,9 +36,16 @@ const ASSETS = [
 self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE)
-      .then(cache => cache.addAll(ASSETS))
-      .catch(() => {})
+    caches.open(CACHE).then(cache => {
+      // cache: 'reload' — принудительно тянем из сети, минуя HTTP-кеш
+      return Promise.all(
+        ASSETS.map(url =>
+          fetch(new Request(url, { cache: 'reload' }))
+            .then(res => { if (res.ok) cache.put(url, res); })
+            .catch(() => {})
+        )
+      );
+    })
   );
 });
 
@@ -52,16 +59,19 @@ self.addEventListener('activate', event => {
   );
 });
 
+self.addEventListener('message', event => {
+  if (event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-
-  // version.json — только из сети, без кеша
   if (url.pathname.endsWith('version.json')) return;
 
-  // Навигация — сеть, при офлайне — кеш
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
@@ -75,7 +85,6 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Остальное — кеш, затем сеть
   event.respondWith(
     caches.match(req).then(hit => {
       if (hit) return hit;
