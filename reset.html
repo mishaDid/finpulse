@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Сброс кеша — ФинПульс</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background: #070a12; color: #eef2ff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex; align-items: center; justify-content: center;
+      min-height: 100vh; margin: 0; padding: 24px; text-align: center;
+    }
+    .box { max-width: 440px; width: 100%; }
+    h1 { font-size: 22px; margin: 0 0 14px; font-weight: 800; }
+    p { color: #8b93ad; font-size: 14px; line-height: 1.6; margin: 10px 0; }
+    .spinner {
+      width: 44px; height: 44px; margin: 26px auto;
+      border: 3px solid rgba(255,255,255,.08);
+      border-top-color: #7c5cff;
+      border-radius: 50%; animation: spin .9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .ok { color: #2ee6a8; font-weight: 800; font-size: 18px; }
+    .err { color: #ff5c7a; font-weight: 700; }
+    .log {
+      font-size: 11px; color: #5b6382; margin-top: 20px;
+      text-align: left; white-space: pre-wrap;
+      font-family: "SF Mono", Menlo, monospace;
+      background: rgba(255,255,255,.02);
+      border: 1px solid rgba(255,255,255,.06);
+      border-radius: 10px; padding: 12px; max-height: 200px; overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Сброс приложения</h1>
+    <p>Очищаем кеш и служебный воркер.<br>
+       <b>Ваши данные (баланс, операции, цели, настройки) сохранятся.</b></p>
+    <div class="spinner" id="sp"></div>
+    <p id="status">Пожалуйста, подождите...</p>
+    <div class="log" id="log"></div>
+  </div>
+  <script>
+    (async () => {
+      const statusEl = document.getElementById('status');
+      const logEl = document.getElementById('log');
+      const spEl = document.getElementById('sp');
+      const log = (msg) => { logEl.textContent += msg + '\n'; };
+
+      try {
+        // 1. Чистим все кеши
+        log('→ удаляю кеши...');
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+          log('  ✓ удалено ' + keys.length + ' кешей');
+        }
+
+        // 2. Снимаем регистрацию всех Service Worker
+        log('→ отключаю Service Worker...');
+        if (navigator.serviceWorker) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => r.unregister()));
+          log('  ✓ отключено ' + regs.length + ' воркеров');
+        }
+
+        // 3. Прогреваем HTTP-кеш свежими файлами
+        log('→ загружаю свежие файлы...');
+        const ASSETS = [
+          './', './index.html', './manifest.json', './version.json',
+          './css/base.css', './css/layout.css', './css/components.css', './css/views.css',
+          './js/main.js', './js/config.js', './js/state.js', './js/storage.js',
+          './js/actions.js', './js/utils.js', './js/data.js', './js/ui.js',
+          './js/components.js', './js/router.js', './js/guards.js', './js/charts.js',
+          './js/currency.js', './js/update.js',
+          './js/views/home.js', './js/views/stats.js', './js/views/goals.js',
+          './js/views/history.js', './js/views/settings.js',
+          './assets/logo.svg', './assets/avatar.svg', './assets/icon-192.svg'
+        ];
+        await Promise.all(ASSETS.map(url =>
+          fetch(url, { cache: 'reload' }).catch(() => null)
+        ));
+        log('  ✓ обновлено ' + ASSETS.length + ' файлов');
+
+        spEl.style.display = 'none';
+        statusEl.innerHTML = '<span class="ok">✓ Готово</span><br>Открываем приложение заново...';
+        setTimeout(() => location.replace('./'), 1100);
+
+      } catch (e) {
+        console.error(e);
+        statusEl.innerHTML = '<span class="err">Ошибка:</span> ' + e.message;
+        setTimeout(() => location.replace('./'), 3500);
+      }
+    })();
+  </script>
+</body>
+</html>
