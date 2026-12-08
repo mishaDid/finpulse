@@ -1,0 +1,26 @@
+{
+  "name": "ФинПульс — контроль финансов",
+  "short_name": "ФинПульс",
+  "description": "Удобный и комфортный контроль личных финансов",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070a12",
+  "theme_color": "#070a12",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "assets/icon-192.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
