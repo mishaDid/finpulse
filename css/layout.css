@@ -41,7 +41,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  padding: 4px 18px 120px;
+  padding: 4px 18px 110px;
   opacity: 0;
   visibility: hidden;
   transform: translateY(14px) scale(.985);
@@ -50,13 +50,13 @@
 }
 .view.is-active { opacity: 1; visibility: visible; transform: none; }
 
-/* ─── Tabbar ─── */
+/* ─── Tabbar (опущена ниже) ─── */
 .tabbar {
   position: relative;
   flex-shrink: 0;
   display: flex;
   padding: 8px 8px calc(8px + var(--safe-bottom));
-  margin: 0 12px calc(8px + var(--safe-bottom));
+  margin: 0 12px 2px;
   border-radius: 26px;
   background: var(--surface);
   border: 1px solid var(--border);
