@@ -1,11 +1,4 @@
-import { state, update } from './state.js';
-import { APP_VERSION } from './config.js';
-
-function clearUpdateState() {
-  if (state.meta.update) {
-    update(s => { s.meta.update = null; });
-  }
-}
+import { state, update, flushSave } from './state.js';
 
 export async function checkForUpdate() {
   try {
@@ -13,73 +6,56 @@ export async function checkForUpdate() {
     if (!res.ok) return null;
     const data = await res.json();
 
-    if (data?.version && data.version !== APP_VERSION) {
+    const serverVersion = data?.version;
+    const applied = state.meta.appliedVersion;
+
+    if (serverVersion && serverVersion !== applied) {
       update(s => {
         s.meta.update = {
-          version: data.version,
+          version: serverVersion,
           notes: data.notes || ''
         };
       });
       return data;
     } else {
-      // версии совпадают — старую плашку убираем
-      clearUpdateState();
+      // Версия совпадает с установленной — плашку убираем
+      if (state.meta.update) {
+        update(s => { s.meta.update = null; });
+      }
     }
-  } catch (e) {
-    /* нет сети */
-  }
+  } catch (e) { /* нет сети — оставляем как есть */ }
   return null;
 }
 
 export async function applyUpdate() {
-  // Сначала стираем уведомление, чтобы оно не вернулось после reload
-  clearUpdateState();
+  const upd = state.meta.update;
+  if (!upd) return;
 
+  // 1. Фиксируем новую версию и СРАЗУ синхронно сохраняем
+  update(s => {
+    s.meta.appliedVersion = upd.version;
+    s.meta.update = null;
+  });
+  flushSave();
+
+  // 2. Жёсткий сброс кешей
   try {
-    // 1. Чистим все кеши
     if ('caches' in window) {
       const keys = await caches.keys();
       await Promise.all(keys.map(k => caches.delete(k)));
     }
+  } catch (e) {}
 
-    // 2. Заставляем SW проверить обновление и ждём активации нового
+  // 3. Снимаем регистрацию всех Service Worker
+  try {
     if (navigator.serviceWorker) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) {
-        await reg.update().catch(() => {});
-
-        await new Promise(resolve => {
-          const done = () => resolve();
-          const timeout = setTimeout(done, 3000);
-
-          // Если уже ждёт активации — просим пропустить ожидание
-          if (reg.waiting) {
-            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-          }
-
-          // Ждём, пока новый SW не станет контроллером
-          if (navigator.serviceWorker.controller) {
-            navigator.serviceWorker.addEventListener('controllerchange', () => {
-              clearTimeout(timeout);
-              done();
-            }, { once: true });
-          }
-
-          // Ловим установку прямо сейчас
-          reg.addEventListener('updatefound', () => {
-            const sw = reg.installing;
-            if (!sw) return;
-            sw.addEventListener('statechange', () => {
-              if (sw.state === 'activated') {
-                clearTimeout(timeout);
-                done();
-              }
-            });
-          });
-        });
-      }
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
     }
-  } catch (e) { /* ignore */ }
+  } catch (e) {}
 
-  location.reload();
+  // 4. Перезагрузка с cache-busting параметром — гарантированно тянем с сервера
+  const url = new URL(location.href);
+  url.searchParams.set('_r', Date.now());
+  location.replace(url.toString());
 }
