@@ -1,4 +1,5 @@
 import { state, update, flushSave } from './state.js';
+import { APP_VERSION } from './config.js';
 
 export async function checkForUpdate() {
   try {
@@ -6,39 +7,26 @@ export async function checkForUpdate() {
     if (!res.ok) return null;
     const data = await res.json();
 
-    const serverVersion = data?.version;
-    const applied = state.meta.appliedVersion;
-
-    if (serverVersion && serverVersion !== applied) {
+    if (data?.version && data.version !== APP_VERSION) {
       update(s => {
-        s.meta.update = {
-          version: serverVersion,
-          notes: data.notes || ''
-        };
+        s.meta.update = { version: data.version, notes: data.notes || '' };
       });
       return data;
     } else {
-      // Версия совпадает с установленной — плашку убираем
-      if (state.meta.update) {
-        update(s => { s.meta.update = null; });
-      }
+      if (state.meta.update) update(s => { s.meta.update = null; });
     }
-  } catch (e) { /* нет сети — оставляем как есть */ }
+  } catch (e) {}
   return null;
 }
 
 export async function applyUpdate() {
-  const upd = state.meta.update;
-  if (!upd) return;
-
-  // 1. Фиксируем новую версию и СРАЗУ синхронно сохраняем
-  update(s => {
-    s.meta.appliedVersion = upd.version;
-    s.meta.update = null;
-  });
+  // Сохраняем всё синхронно — данные не потеряются ни при каком раскладе
   flushSave();
 
-  // 2. Жёсткий сброс кешей
+  // Сразу убираем плашку (если reload не случится, она не будет висеть)
+  update(s => { s.meta.update = null; });
+
+  // Чистим кеши
   try {
     if ('caches' in window) {
       const keys = await caches.keys();
@@ -46,16 +34,27 @@ export async function applyUpdate() {
     }
   } catch (e) {}
 
-  // 3. Снимаем регистрацию всех Service Worker
+  // Форсируем обновление Service Worker
   try {
     if (navigator.serviceWorker) {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map(r => r.unregister()));
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) {
+        await reg.update().catch(() => {});
+        if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
     }
   } catch (e) {}
 
-  // 4. Перезагрузка с cache-busting параметром — гарантированно тянем с сервера
-  const url = new URL(location.href);
-  url.searchParams.set('_r', Date.now());
-  location.replace(url.toString());
+  // Перезагрузка ТОЛЬКО через reload, без query — PWA остаётся PWA
+  let done = false;
+  const reload = () => {
+    if (done) return;
+    done = true;
+    location.reload();
+  };
+
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true });
+  }
+  setTimeout(reload, 2500);
 }
